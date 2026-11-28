@@ -1,0 +1,112 @@
+version: 2
+
+models:
+
+  - name: dim_company
+    description: Companies that own the devices. One row per company.
+    columns:
+      - name: client_id
+        description: Key of the company.
+        data_tests: [not_null, unique]
+      - name: client
+        description: Company name.
+        data_tests: [not_null, unique]
+
+  - name: dim_location
+    description: Sites where the devices are installed. One row per site.
+    columns:
+      - name: location_id
+        description: Key of the location.
+        data_tests: [not_null, unique]
+      - name: location
+        description: Site name.
+        data_tests: [not_null, unique]
+
+  - name: dim_device
+    description: The sensors. One row per device.
+    columns:
+      - name: device_id
+        description: Key of the device.
+        data_tests: [not_null, unique]
+      - name: device
+        description: Device name, for example DEV001.
+        data_tests: [not_null, unique]
+
+  - name: dim_room
+    description: Room types (Cold Storage, Lab, Butchery). One row per room type.
+    columns:
+      - name: room_id
+        description: Key of the room type.
+        data_tests: [not_null, unique]
+      - name: room
+        description: Room type name.
+        data_tests: [not_null, unique]
+
+  - name: dim_date
+    description: Calendar. One row per day.
+    columns:
+      - name: date_id
+        description: Date as a number in the form YYYYMMDD.
+        data_tests: [not_null, unique]
+      - name: full_date
+        description: The date.
+        data_tests: [not_null]
+
+  - name: fact_sensor_reading
+    description: >
+      One row per clean sensor reading (device and time) with the calculated columns.
+      Loaded incrementally: new readings are added and the last day is recalculated.
+    columns:
+      - name: reading_id
+        description: ID of the row in RAW.SENSOR_READINGS.
+        data_tests: [not_null, unique]
+      - name: date_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_id
+      - name: client_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_company')
+                field: client_id
+      - name: location_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_location')
+                field: location_id
+      - name: device_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_device')
+                field: device_id
+      - name: room_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_room')
+                field: room_id
+      - name: reading_timestamp
+        description: Time of the reading, UTC.
+        data_tests: [not_null]
+      - name: temp_change
+        description: Temperature minus the previous reading of the same device.
+      - name: temp_rate_per_min
+        description: The change expressed in degrees per minute.
+      - name: true_anomaly
+        description: TRUE when the reading is out of range for at least min_consecutive readings in a row.
+      - name: temp_change_24h
+        description: Temperature minus the average of the same minute one day earlier.
+      - name: daily_avg_temp
+        description: Average temperature of the device on that day.
+      - name: daily_avg_change
+        description: Average temp_change of the device on that day.
