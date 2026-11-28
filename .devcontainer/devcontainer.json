@@ -1,0 +1,49 @@
+{
+  "name": "IoT Pipeline (Airflow + dbt + Kafka)",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/sshd:1": {}
+  },
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "16gb"
+  },
+  "secrets": {
+    "SNOWFLAKE_ACCOUNT": {
+      "description": "Snowflake account identifier, e.g. ORGNAME-ACCOUNTNAME"
+    },
+    "SNOWFLAKE_USER": {
+      "description": "Snowflake login name (the e-mail you log in with)"
+    },
+    "SNOWFLAKE_PRIVATE_KEY_B64": {
+      "description": "base64 of keys/rsa_key.p8"
+    },
+    "TELEGRAM_BOT_TOKEN": {
+      "description": "optional: Telegram bot for alerts"
+    },
+    "TELEGRAM_CHAT_ID": {
+      "description": "optional: Telegram chat for alerts"
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/post_create.sh",
+  "postStartCommand": "bash .devcontainer/write_config.sh",
+  "forwardPorts": [
+    8080
+  ],
+  "portsAttributes": {
+    "8080": {
+      "label": "Airflow UI",
+      "onAutoForward": "openBrowser"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "innoverio.vscode-dbt-power-user",
+        "redhat.vscode-yaml"
+      ]
+    }
+  }
+}
