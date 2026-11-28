@@ -1,0 +1,16 @@
+# Local dbt runs, from the repository root:
+#   dbt build --project-dir dbt --profiles-dir dbt
+# Airflow does not use this file: Cosmos builds the profile from the snowflake_default connection.
+iot_pipeline:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_FILE') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'ACCOUNTADMIN') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'IOT_WH') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'IOT_DB') }}"
+      schema: RAW
+      threads: 4
