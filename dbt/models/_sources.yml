@@ -1,0 +1,36 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Sensor readings loaded from Kafka by the Snowflake consumer.
+    database: IOT_DB
+    schema: RAW
+    config:
+      loaded_at_field: INGESTED_AT
+      freshness:
+        warn_after: {count: 30, period: minute}
+        error_after: {count: 6, period: hour}
+
+    tables:
+      - name: SENSOR_READINGS
+        columns:
+          - name: ID
+            data_tests: [not_null, unique]
+          - name: TS
+            data_tests: [not_null]
+          - name: DEVICE_ID
+            data_tests: [not_null]
+          - name: CLIENT
+            data_tests: [not_null]
+          - name: SITE
+            data_tests: [not_null]
+          - name: ROOM_TYPE
+            data_tests: [not_null]
+          - name: TEMPERATURE
+            data_tests: [not_null]
+          - name: HUMIDITY
+            data_tests: [not_null]
+          - name: KAFKA_OFFSET
+            data_tests: [not_null]
+          - name: INGESTED_AT
+            data_tests: [not_null]
