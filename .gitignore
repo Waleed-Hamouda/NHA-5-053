@@ -1,0 +1,24 @@
+# secrets and local configuration
+.env
+airflow/.env
+airflow/airflow_settings.yaml
+keys/*
+!keys/.gitkeep
+
+# python
+__pycache__/
+.venv/
+iot/
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/.user.yml
+
+# airflow
+airflow/.astro/standalone/
+airflow/logs/
+logs/
+
+.DS_Store
