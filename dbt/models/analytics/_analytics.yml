@@ -1,0 +1,45 @@
+version: 2
+
+models:
+  - name: sensor_readings_final
+    description: >
+      Final table. One row per clean sensor reading with the calculated columns.
+      Times are in UTC. Loaded incrementally from fact_sensor_reading.
+    columns:
+      - name: timestamp
+        description: Time of the reading (UTC).
+        data_tests: [not_null]
+      - name: client
+        description: Company that owns the device.
+        data_tests: [not_null]
+      - name: site
+        description: Location of the device.
+        data_tests: [not_null]
+      - name: device_id
+        description: Device name, for example DEV001.
+        data_tests: [not_null]
+      - name: room_id
+        description: Key of the room type from dim_room.
+        data_tests: [not_null]
+      - name: room_type
+        description: Room type (Cold Storage, Lab, Butchery).
+        data_tests: [not_null]
+      - name: temperature
+        data_tests: [not_null]
+      - name: humidity
+        data_tests: [not_null]
+      - name: temp_change
+        description: Temperature minus the previous reading of the same device (empty for the first reading and after a long silence).
+      - name: temp_rate_per_min
+        description: temp_change expressed in degrees per minute.
+      - name: true_anomaly
+        description: TRUE when the reading is out of range for at least min_consecutive readings in a row.
+        data_tests: [not_null]
+      - name: date
+        description: UTC date of the reading.
+        data_tests: [not_null]
+      - name: temp_change_24h
+        description: Temperature minus the average at the same minute one day earlier (empty until data from 24 hours earlier exists).
+      - name: daily_avg_temp
+        description: Average temperature of the device on that date.
+        data_tests: [not_null]
