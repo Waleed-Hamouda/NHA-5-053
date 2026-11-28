@@ -1,0 +1,20 @@
+x-shared-volumes: &shared-volumes
+  - ../dbt:/usr/local/airflow/dbt
+  - ../keys:/usr/local/airflow/keys:ro
+
+services:
+  scheduler:
+    volumes: *shared-volumes
+  dag-processor:
+    volumes: *shared-volumes
+  triggerer:
+    volumes: *shared-volumes
+  api-server:
+    volumes:
+      - ../dbt:/usr/local/airflow/dbt
+      - ../keys:/usr/local/airflow/keys:ro
+      - ../keys/airflow_passwords.json:/usr/local/airflow/airflow_passwords.json
+    environment:
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "False"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "admin:admin,team:viewer"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /usr/local/airflow/airflow_passwords.json

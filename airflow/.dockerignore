@@ -1,0 +1,7 @@
+.git
+.env
+airflow_settings.yaml
+airflow.cfg
+airflow.db
+logs/
+__pycache__/
