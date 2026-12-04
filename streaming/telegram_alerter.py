@@ -2,6 +2,7 @@
 Telegram alerter: reads sensor-alerts, sends formatted messages to a Telegram group.
 """
 import json
+from html import escape
 import os
 import signal
 import sys
@@ -32,6 +33,8 @@ signal.signal(signal.SIGTERM, _stop)
 
 
 def format_alert(a):
+    # values are escaped because the message is sent with parse_mode=HTML ("<=8.0" would be read as a tag)
+    a = {k: escape(str(v)) if isinstance(v, str) else v for k, v in a.items()}
     icon  = SEVERITY_ICON.get(a.get("severity", ""), "⚪")
     atype = a.get("anomaly_type", "UNKNOWN")
     did   = a.get("device_id", "?")

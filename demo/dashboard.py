@@ -21,7 +21,7 @@ import requests
 import snowflake.connector
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_from_directory
-from kafka import KafkaAdminClient, KafkaConsumer, TopicPartition
+from kafka import KafkaConsumer, TopicPartition
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
@@ -81,7 +81,8 @@ def kafka_loop():
     readings = collections.deque(maxlen=40)
     alerts = collections.deque(maxlen=30)
     rate = collections.deque()
-    consumer = admin = None
+    consumer = None
+    lookups: dict = {}
     assigned: set = set()
     last_meta = 0.0
     while True:
@@ -89,7 +90,8 @@ def kafka_loop():
             if consumer is None:
                 consumer = KafkaConsumer(bootstrap_servers=KAFKA, group_id=None, enable_auto_commit=False,
                                          value_deserializer=lambda v: json.loads(v.decode("utf-8")))
-                admin = KafkaAdminClient(bootstrap_servers=KAFKA)
+                # one idle consumer per group, used only to read its committed offsets (it never joins the group)
+                lookups = {g: KafkaConsumer(bootstrap_servers=KAFKA, group_id=g, enable_auto_commit=False) for g in GROUPS}
                 assigned = set()
             if time.time() - last_meta > 5:
                 last_meta = time.time()
@@ -107,13 +109,13 @@ def kafka_loop():
                     parts = sorted(tp.partition for tp in assigned if tp.topic == t)
                     topics[t] = {"partitions": [{"p": p, "end": ends.get(TopicPartition(t, p), 0)} for p in parts]}
                 groups = {}
-                for g in GROUPS:
-                    try:
-                        offs = admin.list_consumer_group_offsets(g)
-                    except Exception:
-                        offs = {}
-                    groups[g] = [{"topic": tp.topic, "p": tp.partition, "committed": om.offset,
-                                  "lag": max(0, ends.get(tp, om.offset) - om.offset)} for tp, om in sorted(offs.items())]
+                for g, look in lookups.items():
+                    topic = "sensor-alerts" if g == "telegram-alerter-group" else "sensor-readings"
+                    groups[g] = []
+                    for tp in sorted(t for t in assigned if t.topic == topic):
+                        c = look.committed(tp)
+                        if c is not None:
+                            groups[g].append({"topic": tp.topic, "p": tp.partition, "committed": c, "lag": max(0, ends.get(tp, c) - c)})
                 put("kafka", {"ok": True, "topics": topics, "groups": groups, "at": now_iso()})
                 tr = trace_get()
                 if tr and "alert" in tr and "telegram" not in tr:  # delivered once the alerter committed past it
@@ -139,12 +141,12 @@ def kafka_loop():
             put("messages", {"readings": list(readings), "alerts": list(alerts), "per_sec": round(len(rate) / 10, 1)})
         except Exception as e:  # Kafka down or restarting
             put("kafka", {"ok": False, "error": str(e)[:300], "at": now_iso()})
-            try:
-                consumer and consumer.close()
-                admin and admin.close()
-            except Exception:
-                pass
-            consumer = admin = None
+            for c in [consumer, *lookups.values()]:
+                try:
+                    c and c.close()
+                except Exception:
+                    pass
+            consumer, lookups = None, {}
             time.sleep(3)
 
 

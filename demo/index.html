@@ -264,7 +264,7 @@ function fmtAlert(a){const title=String(a.anomaly_type||'UNKNOWN').toLowerCase()
   L.push(a.anomaly_type==='SENSOR_SILENT'?`Silent for <b>${esc(a.value)}s</b> (threshold ${esc(a.threshold)}s)`:`Value: <b>${esc(a.value)}</b>   Threshold: ${esc(a.threshold)}`);
   L.push(`Time: <code>${esc(a.detected_at)}</code>`);return L.join('\n')}
 const JSTEPS=[['sent','Reading created','amber'],['api','Ingestion API','blue'],['kafka','Kafka topic sensor-readings','blue'],['alert','Anomaly detector → topic sensor-alerts','red'],['telegram','Telegram alerter','red'],
- ['raw','Snowflake RAW','blue'],['dag','Airflow iot_elt_pipeline','green'],['stg','Staging: IOT_DB.STG','green'],['fact','Warehouse: fact_sensor_reading','green'],['final','Analytics: sensor_readings_final','green']];
+ ['raw','Snowflake RAW','blue'],['stg','Staging view: IOT_DB.STG','green'],['dag','Airflow iot_elt_pipeline','green'],['fact','Warehouse: fact_sensor_reading','green'],['final','Analytics: sensor_readings_final','green']];
 function dagFor(T){const ing=T.raw?.row?.ingested_at;if(!ing)return null;const t=Date.parse(ing.replace(' ','T')+'Z');
   const c=(S.airflow?.runs||[]).filter(r=>r.start&&Date.parse(r.start)>t);return c[c.length-1]||null}
 function jdetail(k,T){const v=T[k];
@@ -275,7 +275,7 @@ function jdetail(k,T){const v=T[k];
   if(k==='telegram')return `Delivered to the group: telegram-alerter-group committed past offset ${fmt(T.alert.o)}`;
   if(k==='raw')return `ID ${fmt(v.row.id)}, KAFKA_OFFSET ${fmt(v.row.kafka_offset)}, INGESTED_AT ${esc(v.row.ingested_at)}`;
   if(k==='dag'){const r=v;return `${esc(r.id)}: <span class="${r.state==='success'?'ok':'warn'}">${esc(r.state)}</span>`}
-  if(k==='stg')return `READING_ID ${fmt(v.row.reading_id)}, READING_TIMESTAMP ${esc(v.row.reading_timestamp)} (TIMESTAMP_NTZ, UTC)`;
+  if(k==='stg')return `Staging is a view over RAW, so the reading is visible at once: READING_ID ${fmt(v.row.reading_id)}, READING_TIMESTAMP ${esc(v.row.reading_timestamp)} (TIMESTAMP_NTZ, UTC)`;
   if(k==='fact')return `Keys: client ${v.row.client_id}, location ${v.row.location_id}, device ${v.row.device_key}, room ${v.row.room_id}, date ${v.row.date_id}; temp_change ${v.row.temp_change??'null'}; true_anomaly <b>${v.row.true_anomaly}</b>`;
   if(k==='final')return `${esc(v.row.client)} / ${esc(v.row.site)} / ${esc(v.row.room_type)}, ${v.row.temperature} °C, true_anomaly <b>${v.row.true_anomaly}</b>: one reading out of range is an alert, not a true anomaly (needs 3 in a row).`;
   return ''}
@@ -339,8 +339,8 @@ QUALIFY ROW_NUMBER() OVER (PARTITION BY DEVICE_ID, TS ORDER BY ID) = 1</div>
    `<p class="code">true_anomaly = out of range for at least 3 consecutive readings (dbt var min_consecutive). “Out of range” is computed in this query for explanation.</p>`+sfNote()}},
  journey:{ctl:`<button class="sm pri" data-act="trace">Send a reading and follow it</button>`,
   live:()=>{const T=jstate();if(!T)return '<p>Press the button to send one reading and follow it through the pipeline.</p>';const t0=Date.parse(T.sent_at);
-   const waitTxt={alert:'waiting for the detector…',telegram:'waiting for the alerter…',raw:'waiting for the next Snowflake batch…',dag:'waiting for the next DAG run (press Run DAG now)…',stg:'built by the DAG run…',fact:'built by the DAG run…',final:'built by the DAG run…'};
-   return `<ol class="jr">${JSTEPS.map(([k,n,c])=>{const v=T[k];const done=!!v&&(k!=='dag'||v.state==='success'||T.stg);
+   const waitTxt={alert:'waiting for the detector…',telegram:'waiting for the alerter…',raw:'waiting for the next Snowflake batch…',dag:'waiting for the next DAG run (press Run DAG now)…',stg:'appears as soon as the row is in RAW…',fact:'built by the DAG run…',final:'built by the DAG run…'};
+   return `<ol class="jr">${JSTEPS.map(([k,n,c])=>{const v=T[k];const done=!!v&&(k!=='dag'||v.state==='success'||T.fact);
      const el=v?.at?`+${((Date.parse(v.at)-t0)/1000).toFixed(1)} s`:'';
      return `<li class="${done?'done':'wait'}" style="--c:var(--${c})"><b>${n}</b><span class="el">${el}</span><div class="d">${v?jdetail(k,T):(waitTxt[k]||'waiting…')}</div></li>`}).join('')}</ol>`}},
  analytics:{ctl:'',live:()=>{if(sf('final')==null)return '<p>The analytics table is built by the first DAG run.</p>'+sfNote();const f=one('final'),inc=sf('incidents')||[],dev=sf('per_device')||[],cli=sf('per_client')||[];
