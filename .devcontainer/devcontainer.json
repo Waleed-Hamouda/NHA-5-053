@@ -27,7 +27,7 @@
     }
   },
   "postCreateCommand": "bash .devcontainer/post_create.sh",
-  "postStartCommand": "bash .devcontainer/write_config.sh",
+  "postStartCommand": "bash .devcontainer/write_config.sh; bash .devcontainer/autostart.sh",
   "forwardPorts": [
     8501,
     8080
