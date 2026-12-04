@@ -23,8 +23,9 @@ with snowflake.connector.connect(account=account, user=user, password=os.environ
         if sql and not sql.upper().startswith("ALTER USER"):
             cur.execute(sql)
             print("ok:", sql.splitlines()[0][:70])
-    cur.execute(f'ALTER USER "{user}" SET RSA_PUBLIC_KEY = %s', (public_key,))
-    print("ok: registered the public key for", user)
+    name = cur.execute("SELECT CURRENT_USER()").fetchone()[0]  # the user name can differ from the login name
+    cur.execute(f'ALTER USER "{name}" SET RSA_PUBLIC_KEY = %s', (public_key,))
+    print("ok: registered the public key for", name)
 
 with snowflake.connector.connect(account=account, user=user, private_key_file=str(ROOT / "keys" / "rsa_key.p8"),
                                  warehouse="IOT_WH", database="IOT_DB", schema="RAW") as con:
