@@ -380,16 +380,17 @@ def reading(device="DEV001", **over):
 
 
 def pick_device() -> str:
-    """A device with no recent alert and an in-range latest reading, so the detector is not in cooldown for it."""
+    """A device whose latest temperature is at most 8 °C.
+
+    The detector clears TEMP_HIGH on every in-range temperature, so such a device has no active TEMP_HIGH and
+    the followed reading is guaranteed to raise one (a device in a high-temperature fault would be in cooldown).
+    """
     with lock:
         msgs = state.get("messages") or {}
-    now = datetime.now(timezone.utc)
-    recent = {a["v"].get("device_id") for a in msgs.get("alerts", [])
-              if (now - datetime.fromisoformat(a["v"]["detected_at"])).total_seconds() < 330}
     latest = {m["key"]: m["v"] for m in msgs.get("readings", [])}
-    ok = [d for d in sorted(DEVICES) if d not in recent and d in latest
-          and 2 <= latest[d]["temperature"] <= 8 and 40 <= latest[d]["humidity"] <= 80]
-    return ok[0] if ok else "DEV005"
+    ok = [d for d in sorted(DEVICES) if d in latest and latest[d]["temperature"] <= 8]
+    calm = [d for d in ok if 2 <= latest[d]["temperature"] and 40 <= latest[d]["humidity"] <= 80]
+    return (calm or ok or ["DEV001"])[0]
 
 
 BAD = {

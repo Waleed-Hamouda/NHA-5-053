@@ -103,7 +103,7 @@ h3{font-size:17px;margin:18px 0 8px}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
 .err{border:1.5px solid var(--red);border-radius:8px;padding:8px 12px;font-size:14px;overflow-wrap:anywhere}
 .jr{list-style:none;margin:0;padding:0;border-left:4px solid var(--rule);margin-left:9px}
-.jr li{position:relative;padding:0 0 14px 26px}
+.jr li{position:relative;padding:0 0 10px 26px}
 .jr li::before{content:"";position:absolute;left:-12px;top:3px;width:14px;height:14px;border-radius:50%;border:3px solid var(--c);background:var(--bg)}
 .jr li.done::before{background:var(--c)}
 .jr li.wait{color:var(--mute)}
@@ -369,7 +369,7 @@ addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==sel)
 
 async function act(b){const body={kind:b.dataset.act,case:b.dataset.case};b.disabled=true;
   try{const r=await fetch('api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
-    lastAction={st:sel,html:`<div class="log">${esc(JSON.stringify(j,null,1))}</div>`};}
+    lastAction={st:sel,html:body.kind==='trace'?'':`<div class="log">${esc(JSON.stringify(j,null,1))}</div>`};}
   catch(e){lastAction={st:sel,html:err('Dashboard',e.message)}}
   b.disabled=false;$('#result').innerHTML=lastAction.html;poll()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b)});
