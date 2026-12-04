@@ -152,6 +152,7 @@ def kafka_loop():
 
 # ---------------------------------------------------------------- processes, API, logs
 SERVICES = ("ingestion_api", "sensor_generator", "snowflake_consumer", "anomaly_detector", "telegram_alerter")
+ANSI = re.compile(r"\[[0-9;]*m")
 ACCESS = re.compile(r'\[(?P<t>[^\]]+)\] "(?P<m>GET|POST) (?P<path>\S+) [^"]*" (?P<code>\d{3})')
 
 
@@ -166,7 +167,8 @@ def system_loop():
                 health = requests.get(API + "/health", timeout=3).json()
             except Exception as e:
                 health = {"api": "down", "error": str(e)[:200]}
-            access = [m.groupdict() for m in (ACCESS.search(l) for l in tail(LOGS / "api.err.log", 400)) if m]
+            lines = (ANSI.sub("", l) for l in tail(LOGS / "api.err.log", 400))  # werkzeug colours non-200 lines
+            access = [m.groupdict() for m in (ACCESS.search(l) for l in lines) if m]
             codes = collections.Counter(a["code"] for a in access if a["m"] == "POST")
             put("system", {
                 "services": services, "containers": containers, "health": health,
