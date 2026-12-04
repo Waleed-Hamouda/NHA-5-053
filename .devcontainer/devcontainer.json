@@ -29,12 +29,17 @@
   "postCreateCommand": "bash .devcontainer/post_create.sh",
   "postStartCommand": "bash .devcontainer/write_config.sh",
   "forwardPorts": [
+    8501,
     8080
   ],
   "portsAttributes": {
+    "8501": {
+      "label": "Pipeline demo",
+      "onAutoForward": "openBrowser"
+    },
     "8080": {
       "label": "Airflow UI",
-      "onAutoForward": "openBrowser"
+      "onAutoForward": "notify"
     }
   },
   "customizations": {

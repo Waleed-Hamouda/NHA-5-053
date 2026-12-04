@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cold-Chain Pipeline Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: the live pipeline shown to a thesis committee
+   IDEA a metro map of the pipeline: each component is a station, data rides the lines
+   PICTURE the full-width line map with moving tokens and live counters from the real systems
+   COLOUR white / night ink; blue streaming line, red alert line, green batch ELT line, amber selection
+   TYPE Figtree 800 for titles and figures, Figtree for text
+   LAYOUT title, status strip and controls on top, map full width, then station tabs and a two-column panel */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#0e1116,#eef1f5);--mute:light-dark(#596170,#9aa3b2);--rule:light-dark(#e2e5ea,#272d37);--panel:light-dark(#f4f5f7,#161b23);--blue:light-dark(#0a5cff,#4f8bff);--red:light-dark(#e6261f,#ff5a52);--green:light-dark(#00a05a,#22c47d);--amber:#ffb400}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{padding-bottom:8px}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+h1{font-weight:800;font-size:clamp(30px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+.lede{margin:0;color:var(--mute);max-width:62ch}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:14px}
+.legend span::before{content:"";display:inline-block;width:22px;height:6px;border-radius:3px;margin-right:7px;vertical-align:middle;background:var(--c)}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.clock{font-weight:800;font-size:28px;font-variant-numeric:tabular-nums;white-space:nowrap;margin-right:6px}
+.clock small{display:block;font-size:13px;font-weight:500;color:var(--mute)}
+.status{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin-top:14px}
+.status span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--mute)}
+.status .up::before{background:var(--green)}.status .down::before{background:var(--red)}
+button,a.btn{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:0 16px;border-radius:22px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
+button:hover,a.btn:hover{background:var(--panel)}
+button:focus-visible,a.btn:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+button.on,button.pri{background:var(--ink);color:var(--bg)}
+button.sm{min-height:36px;font-size:14px;padding:0 12px;border-width:1.5px}
+button:disabled{opacity:.5;cursor:wait}
+.mapwrap{overflow-x:auto;padding:0 max(4vw,16px)}
+.fig{position:relative;height:440px;min-width:760px;max-width:1240px;margin:0 auto}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;fill:var(--ink);font-family:Figtree,system-ui,sans-serif}
+.st{cursor:pointer}
+.st:focus-visible{outline:none}
+.st:focus-visible .ring{stroke:var(--amber)}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:14px max(4vw,16px);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.tabs button{flex:none;border-width:1.5px;min-height:40px;font-size:14px}
+.tabs button::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:var(--c)}
+.tabs button.on::before{background:var(--amber)}
+.nav{display:flex;gap:8px;margin-left:auto;padding-left:12px}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);gap:clamp(20px,3vw,48px);max-width:1240px;margin:0 auto}
+.panel h2{font-weight:800;font-size:32px;line-height:1.05;letter-spacing:-.02em;margin:6px 0 12px}
+.line{font-size:14px;font-weight:700;color:var(--c)}
+.panel p{margin:0 0 14px;max-width:62ch}
+.code{font-size:14px;color:var(--mute)}
+.code code{color:var(--ink);overflow-wrap:anywhere}
+.try{border-left:4px solid var(--amber);padding:8px 14px;background:var(--panel);border-radius:0 8px 8px 0;font-size:15px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.result{font-size:14px;margin:-6px 0 14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:10px;overflow:hidden;margin-bottom:16px}
+.figs div{background:var(--bg);padding:10px 14px}
+.figs b{display:block;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.figs span{font-size:13px;color:var(--mute)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:700;color:var(--mute);border-bottom:1.5px solid var(--ink);padding:6px 8px;white-space:nowrap}
+td{border-bottom:1px solid var(--rule);padding:6px 8px;vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.t{white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.hot td{background:color-mix(in srgb,var(--red) 12%,transparent)}
+tr.dup td{background:color-mix(in srgb,var(--amber) 22%,transparent)}
+.ok{color:var(--green);font-weight:700}.bad{color:var(--red);font-weight:700}.warn{color:#b07c00;font-weight:700}
+h3{font-size:17px;margin:18px 0 8px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.card{border:1.5px solid var(--rule);border-radius:12px;padding:12px 14px}
+.card.alarm{border-color:var(--red)}
+.card .id{font-weight:800}
+.card .meta{font-size:13px;color:var(--mute)}
+.card .val{display:flex;gap:16px;align-items:baseline;font-variant-numeric:tabular-nums}
+.card .val b{font-size:28px;font-weight:800}
+.spk{width:100%;height:52px;display:block;margin:6px 0}
+.spk .okband{fill:color-mix(in srgb,var(--green) 16%,transparent)}
+.spk polyline{fill:none;stroke:var(--blue);stroke-width:2;vector-effect:non-scaling-stroke}
+.log{font:13px/1.6 ui-monospace,Consolas,monospace;background:var(--panel);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre}
+.tasks{display:flex;flex-wrap:wrap;gap:6px}
+.task{font-size:13px;font-weight:700;padding:6px 10px;border-radius:8px;border:1.5px solid var(--rule);white-space:nowrap}
+.task.running,.task.queued,.task.scheduled{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 25%,transparent)}
+.task.success{border-color:var(--green);background:color-mix(in srgb,var(--green) 14%,transparent)}
+.task.failed,.task.upstream_failed{border-color:var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}
+.task.skipped{color:var(--mute);background:var(--panel);text-decoration:line-through}
+.phone{max-width:420px;border:10px solid var(--ink);border-radius:28px;overflow:hidden;background:light-dark(#dfe7ee,#0b1016)}
+.phone .bar{background:light-dark(#2a7fc0,#1c2a38);color:#fff;padding:10px 16px;font-weight:700}
+.phone .bar small{display:block;font-weight:400;opacity:.8}
+.chat{height:440px;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.msg{background:var(--bg);border-radius:12px 12px 12px 4px;padding:8px 12px;font-size:14px;line-height:1.45;white-space:pre-wrap;box-shadow:0 1px 0 var(--rule)}
+.msg code{font:13px ui-monospace,Consolas,monospace}
+.msg .tm{display:block;text-align:right;font-size:12px;color:var(--mute)}
+.bars div{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px;padding:3px 0}
+.bars i{display:block;height:14px;border-radius:3px;background:var(--red);min-width:2px}
+.bars.g i{background:var(--green)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.err{border:1.5px solid var(--red);border-radius:8px;padding:8px 12px;font-size:14px;overflow-wrap:anywhere}
+.note{font-size:13px;color:var(--mute);max-width:1240px;margin:0 auto}
+@media(max-width:760px){.panel,.two{grid-template-columns:minmax(0,1fr)}.nav{display:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+ <div class="top">
+  <div>
+    <h1>IoT cold-chain pipeline, live</h1>
+    <p class="lede">Real readings from the running system: sensors through the ingestion API and Kafka into Snowflake, dbt models built by Airflow, and alerts in Telegram.</p>
+    <div class="legend"><span style="--c:var(--blue)">Streaming</span><span style="--c:var(--red)">Real-time alerts</span><span style="--c:var(--green)">Batch ELT (Airflow + dbt)</span></div>
+  </div>
+  <div class="ctrls">
+    <div class="clock" id="clock">--:--:--<small>UTC · connecting</small></div>
+    <button id="trig" class="pri">Run DAG now</button>
+    <a class="btn" id="aflink" href="#" target="_blank" rel="noopener">Airflow UI</a>
+  </div>
+ </div>
+ <div class="status" id="status"></div>
+</div></header>
+
+<div class="mapwrap"><div class="fig"><svg id="map" role="img" aria-label="Pipeline map"></svg></div></div>
+<div class="tabs" id="tabs" role="tablist"></div>
+<main class="band"><div class="panel">
+  <section id="info"></section>
+  <section><div class="ctl" id="ctl"></div><div class="result" id="result"></div><div id="live"></div></section>
+</div></main>
+<p class="note band" style="padding-top:0">Every figure is read from the running services: Kafka every half second, the API and logs every 2 s, Airflow every 3 s, Snowflake every 15 s while this page is open. Use the ← and → keys to step through the stations.</p>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>n==null?'–':Number(n).toLocaleString('en-US');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TMIN=2,TMAX=8,HMIN=40,HMAX=80;
+const DEVICES={DEV001:['Carffor','Cairo','Cold Storage'],DEV002:['Carffor','Maddi','Cold Storage'],DEV003:['Nile Foods','Giza','Cold Storage'],DEV004:['Nile pahrmcy','Giza OC','Lab'],DEV005:['Saudi','Alex','Butchery']};
+let S={},prev={},hist={},seen=new Set(),sel='sensors',lastAction=null;
+const sum=a=>(a||[]).reduce((x,y)=>x+y,0);
+const kEnd=t=>sum(S.kafka?.topics?.[t]?.partitions?.map(p=>p.end));
+const grp=g=>S.kafka?.groups?.[g]||[];
+const sf=k=>S.snowflake?.data?.[k];
+const one=k=>(sf(k)||[])[0]||{};
+const time=s=>s?String(s).replace('T',' ').slice(11,19):'–';
+
+/* Airflow UI link: same codespace host, port 8080 */
+{const h=location.hostname,u=/-8501\./.test(h)?location.protocol+'//'+h.replace('-8501.','-8080.'):location.protocol+'//'+h+':8080';$('#aflink').href=u}
+
+const STN=[
+ {id:'sensors',name:'Sensors',line:'blue',ln:'Streaming',code:'streaming/simulator.py, streaming/sensor_generator.py',
+  text:'Five cold-chain sensors at four clients report temperature and humidity once a second. Values drift on a random walk inside 2–8 °C and 40–80 %; with 1 % probability per reading a fault pins one value out of range for 60 seconds, so real faults appear every minute or two. The generator posts each second’s readings to the API in one batch.',
+  tryit:'Red cards are sensors outside the allowed range right now. The values below are taken from Kafka as they arrive.'},
+ {id:'api',name:'Ingestion API',line:'blue',ln:'Streaming',code:'streaming/ingestion_api.py (Flask, port 8001)',
+  text:'POST /readings and POST /readings/batch. Every reading is validated before anything reaches Kafka: required fields, a known device, an ISO 8601 timestamp, temperature between −50 and 100 and humidity between 0 and 100. One bad reading rejects the request with 400 and its index; if Kafka is down the API answers 503 so the generator retries.',
+  tryit:'Send an invalid reading to the real API: it answers 400 and the Kafka offsets do not move.'},
+ {id:'kafka',name:'Kafka',line:'blue',ln:'Streaming',x:1,code:'apache/kafka:3.7.0 in KRaft mode (scripts/streaming.sh)',
+  text:'Topic sensor-readings has 3 partitions. Messages are keyed by device_id, so one device always lands on the same partition and its readings stay in order. Three consumer groups read independently: the Snowflake loader, the anomaly detector (on sensor-readings) and the Telegram alerter (on sensor-alerts).',
+  tryit:'Send the same reading twice, as a producer retry would. Both copies reach RAW; staging keeps one after the next DAG run.'},
+ {id:'consumer',name:'Snowflake loader',line:'blue',ln:'Streaming',code:'streaming/snowflake_consumer.py',
+  text:'Reads sensor-readings in group snowflake-consumer-group and inserts in batches of 200 rows or every 2 seconds. Kafka offsets are committed only after Snowflake commits the rows: at-least-once delivery, so a crash can repeat a batch but never lose one.',
+  tryit:'Lag is the number of messages written to Kafka but not yet committed to Snowflake; it stays near zero.'},
+ {id:'raw',name:'Snowflake RAW',line:'blue',ln:'Streaming',x:1,code:'snowflake/setup.sql → IOT_DB.RAW.SENSOR_READINGS',
+  text:'Readings exactly as delivered: TS kept as text, plus KAFKA_OFFSET for lineage and INGESTED_AT (server default, UTC) for source freshness. Warehouse IOT_WH is XSMALL with auto-suspend after 60 seconds; every service signs in with a key pair.',
+  tryit:'Amber rows are duplicate deliveries of the same device and timestamp.'},
+ {id:'detector',name:'Anomaly detector',line:'red',ln:'Real-time alerts',code:'streaming/anomaly_detector.py',
+  text:'Reads the same topic in its own group and checks every reading as it arrives: TEMP_HIGH and TEMP_LOW (critical), HUMIDITY_HIGH and HUMIDITY_LOW (warning), SENSOR_SILENT after 15 seconds without data, and RECOVERY when a value returns to range. A 5-minute cooldown per device and alert type stops repeated messages. Alerts go to topic sensor-alerts.',
+  tryit:'Send a one-off spike: the detector raises TEMP_HIGH at once and RECOVERY a second later.'},
+ {id:'telegram',name:'Telegram',line:'red',ln:'Real-time alerts',x:1,code:'streaming/telegram_alerter.py, airflow/include/notifications.py',
+  text:'The alerter reads sensor-alerts and posts each alert to the team group; its offset is committed only after Telegram accepts the message, so no alert is lost. Airflow posts to the same group: a summary of true anomalies after every load, and any task failure.',
+  tryit:'The same messages arrive on the Telegram group in real time.'},
+ {id:'airflow',name:'Airflow',line:'green',ln:'Batch ELT',code:'airflow/dags/iot_elt_pipeline.py, airflow/include/dbt_config.py',
+  text:'DAG iot_elt_pipeline runs every 30 minutes, one run at a time, with 2 retries per task and failures reported to Telegram. check_new_raw_data compares RAW with the watermark, the latest timestamp in the final table, and skips the run when nothing is new. Astronomer Cosmos turns every dbt model into its own task, each followed by its tests; anomaly_report closes the run.',
+  tryit:'Press Run DAG now and watch each dbt task turn green.'},
+ {id:'staging',name:'Staging',line:'green',ln:'Batch ELT',code:'dbt/models/staging/stg_sensor_readings.sql → IOT_DB.STG',
+  text:'A view that trims text, converts TS to TIMESTAMP_NTZ in UTC, drops physically impossible values and keeps one row per device and timestamp with QUALIFY ROW_NUMBER(), removing duplicates from Kafka retries.',
+  tryit:'RAW rows minus distinct device and timestamp pairs is exactly what staging removes.'},
+ {id:'warehouse',name:'Warehouse',line:'green',ln:'Batch ELT',code:'dbt/models/warehouse/*.sql, dbt/macros/generate_dimension.sql → IOT_DB.DWH',
+  text:'A star schema. Four dimensions come from one macro: an incremental append where new values get the next surrogate key and existing keys never change; dim_date is a generated calendar. fact_sensor_reading merges on device and timestamp with a 1-day lookback and computes temp_change, temp_rate_per_min, the daily average and true_anomaly: out of range for at least 3 consecutive readings.',
+  tryit:'The fact excerpt shows the latest incident row by row, with the surrogate device key.'},
+ {id:'analytics',name:'Analytics',line:'green',ln:'Batch ELT',code:'dbt/models/analytics/sensor_readings_final.sql, dbt/tests/, dbt/analyses/sensor_insights.sql',
+  text:'sensor_readings_final in IOT_DB.ANALYTICS holds one flat, analysis-ready row per reading, merged incrementally. Singular tests prove there is one row per device and timestamp and that the row count equals the fact table. The figures below are queries from analyses/sensor_insights.sql.',
+  tryit:'Compare real-time alerts with true anomaly incidents: a one-reading spike alerts at once but is never a true anomaly.'}];
+const byId=Object.fromEntries(STN.map(s=>[s.id,s]));
+
+/* ---------- map ---------- */
+const POS={sensors:[0,1],api:[.24,1],kafka:[.48,1],consumer:[.74,1],raw:[1,1],detector:[.48,2],telegram:[0,2],airflow:[1,3],staging:[.74,3],warehouse:[.48,3],analytics:[.24,3],corner:[0,3]};
+const LINES=[['blue',['sensors','api','kafka','consumer','raw']],['red',['kafka','detector','telegram']],['green',['raw','airflow','staging','warehouse','analytics','corner','telegram']]];
+let P={};const svg=$('#map');
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight,MX=78,y={1:68,2:Math.round(H*.5)+6,3:H-92};
+  for(const k in POS)P[k]=[MX+POS[k][0]*(W-2*MX),y[POS[k][1]]];
+  const pl=ids=>ids.map(i=>P[i].join(',')).join(' ');
+  let h=LINES.map(([c,ids])=>`<polyline points="${pl(ids)}" fill="none" stroke="var(--${c})" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>`).join('');
+  const lab=(x,yy,t,a='middle')=>`<text x="${x}" y="${yy}" text-anchor="${a}" font-size="13" style="fill:var(--mute)">${t}</text>`;
+  h+=lab((P.detector[0]+P.telegram[0])/2,P.detector[1]-14,'topic sensor-alerts')+lab(P.raw[0]-16,(P.raw[1]+P.airflow[1])/2,'every 30 min','end')+
+     lab((P.analytics[0]+P.corner[0])/2,P.analytics[1]-14,'anomaly_report')+lab((P.kafka[0]+P.consumer[0])/2,P.kafka[1]+26,'topic sensor-readings')+lab((P.sensors[0]+P.api[0])/2,P.sensors[1]+26,'HTTP POST');
+  for(const s of STN){const [x,yy]=P[s.id],below=POS[s.id][1]===3||s.id==='detector',ny=below?yy+34:yy-40,cy=below?yy+53:yy-21;
+    h+=`<g class="st" data-st="${s.id}" tabindex="0" role="button" aria-label="${s.name}"><circle cx="${x}" cy="${yy}" r="30" fill="transparent"/>
+      ${s.id===sel?`<circle cx="${x}" cy="${yy}" r="${s.x?24:21}" fill="none" stroke="var(--amber)" stroke-width="5"/>`:''}
+      <circle class="ring" cx="${x}" cy="${yy}" r="${s.x?14:11}" fill="var(--bg)" stroke="${s.x?'var(--ink)':`var(--${s.line})`}" stroke-width="5"/>
+      <text x="${x}" y="${ny}" text-anchor="middle" font-size="16" font-weight="800">${s.name}</text>
+      <text id="c-${s.id}" x="${x}" y="${cy}" text-anchor="middle" font-size="14" style="font-variant-numeric:tabular-nums"></text></g>`}
+  svg.innerHTML=h+'<g id="tok"></g>';counters()}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+svg.addEventListener('click',e=>{const g=e.target.closest('.st');if(g)go(g.dataset.st)});
+svg.addEventListener('keydown',e=>{const g=e.target.closest('.st');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();go(g.dataset.st)}});
+
+const toks=[];
+const TOK={in:[['sensors','api','kafka'],'blue',900],flush:[['kafka','consumer','raw'],'blue',900],alert:[['kafka','detector','telegram'],'red',1200],elt:[['raw','airflow','staging','warehouse','analytics'],'green',2600],rep:[['analytics','corner','telegram'],'green',900]};
+function tok(k,n=1){if(reduce||document.hidden)return;const now=performance.now();for(let i=0;i<Math.min(n,6);i++){const [path,c,dur]=TOK[k];toks.push({path,c,dur,t0:now+i*1500/Math.min(n,6),big:k!=='in'})}if(toks.length>60)toks.splice(0,toks.length-60)}
+function drawTok(now){const g=document.getElementById('tok');if(g){let h='';
+  for(let i=toks.length-1;i>=0;i--){const k=toks[i],f=(now-k.t0)/k.dur;if(f>=1){toks.splice(i,1);continue}if(f<0)continue;
+    const pts=k.path.map(p=>P[p]),seg=[];let tot=0;for(let j=1;j<pts.length;j++){const l=Math.hypot(pts[j][0]-pts[j-1][0],pts[j][1]-pts[j-1][1]);seg.push(l);tot+=l}
+    let d=f*tot,j=0;while(j<seg.length-1&&d>seg[j]){d-=seg[j];j++}const a=pts[j],b=pts[j+1],q=seg[j]?d/seg[j]:0;
+    h+=`<circle cx="${a[0]+(b[0]-a[0])*q}" cy="${a[1]+(b[1]-a[1])*q}" r="${k.big?8:5}" fill="var(--${k.c})" stroke="var(--bg)" stroke-width="2"/>`}
+  g.innerHTML=h}requestAnimationFrame(drawTok)}
+requestAnimationFrame(drawTok);
+
+const lagOf=g=>sum(grp(g).map(x=>x.lag));
+const committed=g=>sum(grp(g).map(x=>x.committed));
+const latestRun=()=>S.airflow?.runs?.[0];
+function counters(){
+  const set=(id,t)=>{const e=document.getElementById('c-'+id);if(e)e.textContent=t};
+  const sys=S.system||{},m=S.messages||{};
+  set('sensors',sys.services?.sensor_generator?`${m.per_sec??0} readings/s`:'generator stopped');
+  set('api',sys.health?.api==='ok'?`202 × ${fmt(sys.api_codes?.['202']||0)} · 400 × ${fmt(sys.api_codes?.['400']||0)}`:'down');
+  set('kafka',S.kafka?.ok?`${fmt(kEnd('sensor-readings'))} messages`:'unreachable');
+  set('consumer',S.kafka?.ok?`lag ${fmt(lagOf('snowflake-consumer-group'))}`:'–');
+  set('raw',one('raw').rows!=null?`${fmt(one('raw').rows)} rows`:'–');
+  set('detector',`${fmt(kEnd('sensor-alerts'))} alerts`);
+  set('telegram',`${fmt(committed('telegram-alerter-group'))} sent`);
+  const r=latestRun();set('airflow',r?`last run: ${r.state}`:(S.airflow?.ok?'no runs yet':'starting'));
+  set('staging',one('stg').rows!=null?`${fmt(one('stg').rows)} rows`:'not built');
+  set('warehouse',one('fact').rows!=null?`${fmt(one('fact').rows)} fact rows`:'not built');
+  set('analytics',one('final').rows!=null?`${fmt(one('final').anomalies)} true anomalies`:'not built')}
+
+/* ---------- panels ---------- */
+const tbl=(head,rows,cls=[])=>`<div class="scroll"><table><thead><tr>${head.map((h,i)=>`<th class="${cls[i]||''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${head.length}">Nothing yet.</td></tr>`}</tbody></table></div>`;
+const tr=(cells,cls=[],rc='')=>`<tr class="${rc}">${cells.map((c,i)=>`<td class="${cls[i]||''}">${c}</td>`).join('')}</tr>`;
+const figs=a=>`<div class="figs">${a.map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>`;
+const out=(t,h)=>t<TMIN||t>TMAX||h<HMIN||h>HMAX;
+const err=(src,e)=>`<div class="err"><b>${src} is not reachable.</b> ${esc(e||'')}</div>`;
+const sfNote=()=>S.snowflake?(S.snowflake.ok?`<p class="code">Queried from Snowflake at ${time(S.snowflake.at)} UTC.</p>`:err('Snowflake',S.snowflake.error)):'<p class="code">Waiting for the first Snowflake query…</p>';
+function spark(h){const lo=-4,hi=14,y=v=>(56-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*56).toFixed(1);
+  return `<svg class="spk" viewBox="0 0 200 56" preserveAspectRatio="none" aria-hidden="true"><rect class="okband" x="0" y="${y(TMAX)}" width="200" height="${y(TMIN)-y(TMAX)}"/><polyline points="${h.map((p,i)=>`${(i/89*200).toFixed(1)},${y(p[0])}`).join(' ')}"/></svg>`}
+const ICON={CRITICAL:'🔴',WARNING:'🟡',INFO:'🟢'};
+function fmtAlert(a){const title=String(a.anomaly_type||'UNKNOWN').toLowerCase().split('_').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');
+  const L=[`${a.anomaly_type==='RECOVERY'?'🟢':ICON[a.severity]||'⚪'} <b>${esc(title)}</b>`,`Device: <code>${esc(a.device_id)}</code> (${esc(a.client||'-')} / ${esc(a.site||'-')} / ${esc(a.room_type||'-')})`];
+  L.push(a.anomaly_type==='SENSOR_SILENT'?`Silent for <b>${esc(a.value)}s</b> (threshold ${esc(a.threshold)}s)`:`Value: <b>${esc(a.value)}</b>   Threshold: ${esc(a.threshold)}`);
+  L.push(`Time: <code>${esc(a.detected_at)}</code>`);return L.join('\n')}
+const BADS=[['unknown','Unknown device'],['humidity','Humidity 140 %'],['timestamp','Bad timestamp'],['missing','Missing temperature']];
+
+const V={
+ sensors:{ctl:'',live:()=>`<div class="cards">${Object.entries(DEVICES).map(([id,i])=>{const h=hist[id]||[],l=h[h.length-1];const al=l&&out(l[0],l[1]);
+   return `<div class="card ${al?'alarm':''}"><div class="id">${id}</div><div class="meta">${esc(i[0])} · ${esc(i[1])} · ${esc(i[2])}</div>
+   <div class="val">${l?`<span><b class="${l[0]<TMIN||l[0]>TMAX?'bad':''}">${l[0].toFixed(2)}</b> °C</span><span><b class="${l[1]<HMIN||l[1]>HMAX?'bad':''}">${l[1].toFixed(1)}</b> %</span>`:'<span class="meta">waiting for data</span>'}</div>
+   ${spark(h)}<div class="meta">${!l?'':al?'<span class="bad">Out of range</span>':'<span class="ok">Normal</span>'}</div></div>`}).join('')}</div>
+   <h3>Generator log</h3><div class="log">${esc((S.system?.logs?.generator||[]).join('\n'))||'no output yet'}</div>`},
+ api:{ctl:BADS.map(([k,l])=>`<button class="sm" data-act="bad" data-case="${k}">Send: ${l}</button>`).join(''),
+  live:()=>{const s=S.system||{};return figs([[s.health?.api==='ok'?'up':'down','API /health'],[s.health?.kafka?'connected':'no','Kafka producer'],[fmt(s.api_codes?.['202']||0),'202 in the recent log'],[fmt(s.api_codes?.['400']||0),'400 in the recent log']])+
+   `<h3>Latest requests (API access log)</h3>`+tbl(['Time','Request','Status'],(s.api_requests||[]).slice().reverse().map(a=>tr([esc(a.t.split(' ').pop()),`${esc(a.m)} ${esc(a.path)}`,`<span class="${a.code<300?'ok':'bad'}">${esc(a.code)}</span>`],['t'])))}},
+ kafka:{ctl:`<button class="sm" data-act="duplicate">Send the same reading twice</button>`,
+  live:()=>{if(!S.kafka?.ok)return err('Kafka',S.kafka?.error);const ends=Object.fromEntries((S.kafka.topics['sensor-readings']?.partitions||[]).map(p=>[p.p,p.end]));
+   const g=n=>Object.fromEntries(grp(n).filter(x=>x.topic==='sensor-readings').map(x=>[x.p,x]));const sn=g('snowflake-consumer-group'),dt=g('anomaly-detector-group');
+   const devs=p=>[...new Set((S.messages?.readings||[]).filter(m=>m.p===p).map(m=>m.key))].sort().join(', ');
+   return figs([[fmt(kEnd('sensor-readings')),'messages in sensor-readings'],[S.messages?.per_sec??0,'messages per second'],[fmt(kEnd('sensor-alerts')),'messages in sensor-alerts']])+
+   `<h3>Topic sensor-readings</h3>`+tbl(['Partition','Devices seen','End offset','Loader committed','Loader lag','Detector lag'],Object.keys(ends).map(p=>tr([p,devs(+p)||'–',fmt(ends[p]),fmt(sn[p]?.committed),fmt(sn[p]?.lag),fmt(dt[p]?.lag)],['n','','n','n','n','n'])))+
+   `<h3>Latest messages</h3>`+tbl(['Partition','Offset','Key','Value'],(S.messages?.readings||[]).slice(-8).reverse().map(m=>tr([m.p,m.o,esc(m.key),`<code>${esc(JSON.stringify(m.v))}</code>`],['n','n'],out(m.v.temperature,m.v.humidity)?'hot':'')))}},
+ consumer:{ctl:'',live:()=>figs([[S.system?.services?.snowflake_consumer?'running':'stopped','loader process'],[fmt(lagOf('snowflake-consumer-group')),'messages not yet loaded'],[fmt(committed('snowflake-consumer-group')),'offsets committed']])+
+   `<h3>Loader log</h3><div class="log">${esc((S.system?.logs?.consumer||[]).join('\n'))||'no output yet'}</div>
+   <h3>Insert statement</h3><div class="log">INSERT INTO SENSOR_READINGS
+    (TS, DEVICE_ID, CLIENT, SITE, ROOM_TYPE, TEMPERATURE, HUMIDITY, KAFKA_OFFSET)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s)   -- executemany, commit, then consumer.commit()</div>`},
+ raw:{ctl:'',live:()=>{const r=one('raw');const dupRows=sf('raw_dups')||[];
+   return figs([[fmt(r.rows),'rows in RAW'],[r.rows!=null?fmt(r.rows-r.distinct):'–','duplicate deliveries'],[r.age_sec!=null?r.age_sec+' s':'–','since the last insert']])+
+   `<h3>Latest rows</h3>`+tbl(['ID','TS','DEVICE_ID','CLIENT','SITE','ROOM_TYPE','TEMP','HUM','KAFKA_OFFSET','INGESTED_AT'],(sf('raw_last')||[]).map(x=>tr([x.id,esc(x.ts),esc(x.device_id),esc(x.client),esc(x.site),esc(x.room_type),x.temperature,x.humidity,x.kafka_offset,time(x.ingested_at)],['n','t','','','','','n','n','n','t'],out(x.temperature,x.humidity)?'hot':'')))+
+   (dupRows.length?`<h3>Duplicate deliveries</h3>`+tbl(['ID','TS','DEVICE_ID','TEMP','HUM','KAFKA_OFFSET'],dupRows.map(x=>tr([x.id,esc(x.ts),esc(x.device_id),x.temperature,x.humidity,x.kafka_offset],['n','t','','n','n','n'],'dup'))):'')+sfNote()}},
+ detector:{ctl:`<button class="sm" data-act="spike">Send a one-off spike (DEV005, 12.4 °C)</button>`,
+  live:()=>`<h3>Rules</h3>`+tbl(['Alert','Severity','Condition'],[['TEMP_HIGH / TEMP_LOW','CRITICAL','temperature outside 2.0–8.0 °C'],['HUMIDITY_HIGH / HUMIDITY_LOW','WARNING','humidity outside 40.0–80.0 %'],['SENSOR_SILENT','CRITICAL','no reading for more than 15 s'],['RECOVERY','INFO','value back in range after an active alert']].map(r=>tr(r)))+
+   `<h3>Latest alerts on topic sensor-alerts</h3>`+tbl(['Detected','Alert','Severity','Message'],(S.messages?.alerts||[]).slice(-10).reverse().map(m=>{const a=m.v;return tr([time(a.detected_at),esc(a.anomaly_type),`<span class="${a.severity==='INFO'?'ok':a.severity==='WARNING'?'warn':'bad'}">${esc(a.severity)}</span>`,esc(a.message)],['t'])}))+
+   `<h3>Detector log</h3><div class="log">${esc((S.system?.logs?.anomaly_detector||[]).join('\n'))||'no output yet'}</div>`},
+ telegram:{ctl:'',live:()=>{const rep=S.airflow?.report?.value;
+   const msgs=(S.messages?.alerts||[]).map(m=>`<div class="msg">${fmtAlert(m.v)}<span class="tm">${time(m.v.detected_at)}</span></div>`);
+   if(rep&&rep.anomalies)msgs.push(`<div class="msg">🟠 <b>True anomalies in the latest load</b>\n${rep.anomalies} of ${rep.readings} new readings\n${(rep.devices||[]).filter(d=>d.anomalies).map(d=>`• <code>${esc(d.device_id)}</code> ${esc(d.client)} / ${esc(d.site)}: ${d.anomalies} readings (temp ${d.min_temp}..${d.max_temp}°C)`).join('\n')}<span class="tm">Airflow anomaly_report</span></div>`);
+   return `<div class="two"><div class="phone"><div class="bar">Cold-chain alerts<small>messages the alerter and Airflow send</small></div><div class="chat" id="chat">${msgs.join('')||'<p class="code">No alerts yet.</p>'}</div></div>
+   <div>${figs([[S.system?.services?.telegram_alerter?'running':'stopped','alerter process'],[fmt(committed('telegram-alerter-group')),'alerts delivered'],[fmt(lagOf('telegram-alerter-group')),'waiting to send']])}<h3>Alerter log</h3><div class="log">${esc((S.system?.logs?.telegram_alerter||[]).join('\n'))||'no output yet'}</div></div></div>`}},
+ airflow:{ctl:`<button class="sm" data-act="trigger">Trigger iot_elt_pipeline</button>`,
+  live:()=>{const A=S.airflow;if(!A?.ok)return err('Airflow',A?.error);const r=A.runs?.[0];
+   const tasks=(A.tasks||[]).slice().sort((a,b)=>(a.start||'~').localeCompare(b.start||'~')||a.id.localeCompare(b.id));
+   return figs([[A.paused?'paused':'active','DAG schedule'],[A.next?time(A.next):'–','next scheduled run (UTC)'],[r?r.state:'–','latest run'],[tasks.filter(t=>t.state==='success').length+' / '+tasks.length,'tasks succeeded']])+
+   `<h3>${r?esc(r.id):'No run yet'}</h3><div class="tasks">${tasks.map(t=>`<span class="task ${esc(t.state||'none')}" title="${esc(t.state||'not started')}">${esc(t.id.replace(/^dbt_elt\./,''))}</span>`).join('')}</div>
+   <h3>Run history</h3>`+tbl(['Run','Type','State','Started','Ended'],(A.runs||[]).map(x=>tr([esc(x.id),esc(x.type),`<span class="${x.state==='success'?'ok':x.state==='failed'?'bad':'warn'}">${esc(x.state)}</span>`,time(x.start),time(x.end)],['','','','t','t'])))}},
+ staging:{ctl:'',live:()=>{const r=one('raw'),s=one('stg');if(sf('stg')==null)return '<p>Staging is built by the first DAG run.</p>'+sfNote();
+   return figs([[fmt(r.rows),'RAW rows'],[fmt(r.rows-r.distinct),'duplicates removed'],[fmt(s.rows),'rows in STG view'],[time(s.last_ts),'latest reading']])+
+   `<div class="log">SELECT ID AS READING_ID, TO_TIMESTAMP_NTZ(TS) AS READING_TIMESTAMP, TRIM(DEVICE_ID) AS DEVICE_ID, ...
+FROM {{ source('raw', 'SENSOR_READINGS') }}
+WHERE DEVICE_ID IS NOT NULL AND TRIM(DEVICE_ID) != '' AND TS IS NOT NULL
+  AND TEMPERATURE BETWEEN -50 AND 100 AND HUMIDITY BETWEEN 0 AND 100
+QUALIFY ROW_NUMBER() OVER (PARTITION BY DEVICE_ID, TS ORDER BY ID) = 1</div>
+   <h3>Latest rows in IOT_DB.STG.STG_SENSOR_READINGS</h3>`+tbl(['READING_ID','READING_TIMESTAMP','DEVICE_ID','CLIENT','SITE','TEMP','HUM'],(sf('stg_last')||[]).map(x=>tr([x.reading_id,esc(x.reading_timestamp),esc(x.device_id),esc(x.client),esc(x.site),x.temperature,x.humidity],['n','t','','','','n','n'])))+sfNote()}},
+ warehouse:{ctl:'',live:()=>{if(sf('fact')==null)return '<p>The warehouse is built by the first DAG run.</p>'+sfNote();const f=one('fact'),dd=one('dim_date'),w=sf('window');
+   const dim=(n,k,v)=>`<div><h3>dim_${n}</h3>`+tbl([k,v],(sf('dim_'+n)||[]).map(x=>tr([x[k.toLowerCase()],esc(x[v.toLowerCase()])],['n'])))+`</div>`;
+   return figs([[fmt(f.rows),'fact rows'],[fmt(f.anomalies),'true anomaly readings'],[fmt(dd.days),'days in dim_date']])+
+   `<div class="two">${dim('company','CLIENT_ID','CLIENT')}${dim('location','LOCATION_ID','LOCATION')}${dim('device','DEVICE_ID','DEVICE')}${dim('room','ROOM_ID','ROOM')}</div>
+   <h3>fact_sensor_reading around the latest incident${w?' on '+esc(w.device):''}</h3>`+
+   tbl(['Timestamp','DEVICE_ID key','Temp','Hum','Out of range','true_anomaly','temp_change','rate/min','daily_avg'],(w?.rows||[]).map(x=>tr([time(x.reading_timestamp),x.device_key,x.temperature,x.humidity,x.out_of_range?'<span class="bad">yes</span>':'no',x.true_anomaly?'<span class="bad">true</span>':'false',x.temp_change??'null',x.temp_rate_per_min??'null',x.daily_avg_temp],['t','n','n','n','','','n','n','n'],x.true_anomaly?'hot':'')))+
+   `<p class="code">true_anomaly = out of range for at least 3 consecutive readings (dbt var min_consecutive). “Out of range” is computed in this query for explanation.</p>`+sfNote()}},
+ analytics:{ctl:'',live:()=>{if(sf('final')==null)return '<p>The analytics table is built by the first DAG run.</p>'+sfNote();const f=one('final'),inc=sf('incidents')||[],dev=sf('per_device')||[],cli=sf('per_client')||[];
+   const tests=(S.airflow?.tasks||[]).filter(t=>/\.test$|^dbt_elt\.assert_|source/.test(t.id));const mx=Math.max(.01,...dev.map(d=>d.pct));
+   return figs([[fmt(f.rows),'rows in final table'],[fmt(f.anomalies),'true anomaly readings'],[inc.length+(inc.length===6?'+':''),'recent incidents'],[fmt(kEnd('sensor-alerts')),'real-time alerts']])+
+   `<h3>dbt tests in the latest run (from Airflow)</h3>`+tbl(['Test task','Result'],tests.map(t=>tr([esc(t.id.replace(/^dbt_elt\./,'')),`<span class="${t.state==='success'?'ok':t.state==='failed'?'bad':'warn'}">${esc(t.state||'not started')}</span>`])))+
+   `<div class="two"><div><h3>Anomaly readings per device</h3><div class="bars">${dev.map(d=>`<div><span>${esc(d.device_id)}</span><i style="width:${(d.pct/mx*100).toFixed(1)}%"></i><span style="text-align:right">${d.pct.toFixed(2)} %</span></div>`).join('')}</div></div>
+   <div><h3>Readings without a true anomaly, per client</h3><div class="bars g">${cli.map(c=>`<div><span>${esc(c.client)}</span><i style="width:${c.pct_normal}%"></i><span style="text-align:right">${c.pct_normal.toFixed(2)} %</span></div>`).join('')}</div></div></div>
+   <h3>Latest anomaly incidents</h3>`+tbl(['Device','Started','Duration','Readings','Temp range','Humidity range'],inc.map(i=>tr([esc(i.device_id),time(i.started_at),i.duration_sec+' s',i.readings,`${i.min_temp} – ${i.max_temp} °C`,`${i.min_hum} – ${i.max_hum} %`],['','t','n','n','t','t'])))+sfNote()}}};
+
+function info(){const s=byId[sel];
+  $('#info').innerHTML=`<span class="line" style="--c:var(--${s.line})">${s.ln} line · station ${STN.indexOf(s)+1} of ${STN.length}</span><h2>${s.name}</h2><p>${s.text}</p><p class="code">Code: <code>${esc(s.code)}</code></p><p class="try">${s.tryit}</p>`;
+  $('#ctl').innerHTML=V[sel].ctl;$('#ctl').style.display=V[sel].ctl?'':'none';$('#result').innerHTML=lastAction&&lastAction.st===sel?lastAction.html:''}
+let hold=false;
+document.addEventListener('pointerdown',e=>{if(e.target.closest('#live'))hold=true});
+addEventListener('pointerup',()=>setTimeout(()=>hold=false,60));
+function live(){if(hold)return;const c=document.getElementById('chat'),stick=!c||c.scrollTop+c.clientHeight>=c.scrollHeight-30;
+  $('#live').innerHTML=V[sel].live();const n=document.getElementById('chat');if(n&&stick)n.scrollTop=n.scrollHeight}
+$('#tabs').innerHTML=STN.map(s=>`<button role="tab" data-st="${s.id}" style="--c:var(--${s.line})">${s.name}</button>`).join('')+`<span class="nav"><button class="sm" id="prev" aria-label="Previous station">←</button><button class="sm" id="next" aria-label="Next station">→</button></span>`;
+function go(id){if(!byId[id])return;sel=id;try{history.replaceState(null,'','#'+id)}catch(e){}
+  document.querySelectorAll('#tabs [data-st]').forEach(b=>{b.classList.toggle('on',b.dataset.st===id);b.setAttribute('aria-selected',b.dataset.st===id)});info();live();draw()}
+const step=d=>go(STN[(STN.findIndex(s=>s.id===sel)+d+STN.length)%STN.length].id);
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='prev')step(-1);else if(b.id==='next')step(1);else go(b.dataset.st)});
+document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==sel)go(h)});
+
+async function act(b){const body={kind:b.dataset.act,case:b.dataset.case};b.disabled=true;
+  try{const r=await fetch('api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
+    lastAction={st:sel,html:`<div class="log">${esc(JSON.stringify(j,null,1))}</div>`};}
+  catch(e){lastAction={st:sel,html:err('Dashboard',e.message)}}
+  b.disabled=false;$('#result').innerHTML=lastAction.html;poll()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b)});
+$('#trig').onclick=()=>{if(sel!=='airflow')go('airflow');act({dataset:{act:'trigger'},set disabled(v){$('#trig').disabled=v}})};
+
+function statusStrip(){const s=S.system||{},sv=s.services||{},c=s.containers||[];
+  const kc=c.find(x=>x.name==='kafka-iot'),afc=c.filter(x=>/scheduler|api-server/.test(x.name));
+  const items=[['Kafka',!!(kc&&/^Up/.test(kc.status))&&S.kafka?.ok],['Ingestion API',s.health?.api==='ok'],['Generator',sv.sensor_generator],['Snowflake loader',sv.snowflake_consumer],['Anomaly detector',sv.anomaly_detector],['Telegram alerter',sv.telegram_alerter],['Airflow',S.airflow?.ok&&afc.length>0],['Snowflake',S.snowflake?.ok]];
+  $('#status').innerHTML=items.map(([n,ok])=>`<span class="${ok?'up':ok===undefined?'':'down'}">${n}</span>`).join('')}
+
+async function poll(){
+  try{const r=await fetch('api/state',{cache:'no-store'});S=await r.json()}catch(e){$('#clock').innerHTML=`--:--:--<small>dashboard unreachable</small>`;return}
+  for(const m of S.messages?.readings||[]){const k=m.p+':'+m.o;if(seen.has(k))continue;seen.add(k);(hist[m.key]??=[]).push([m.v.temperature,m.v.humidity,m.v.timestamp]);hist[m.key].sort((a,b)=>a[2]<b[2]?-1:1);if(hist[m.key].length>90)hist[m.key].shift()}
+  if(seen.size>2000)seen=new Set([...seen].slice(-500));
+  const cur={in:kEnd('sensor-readings'),flush:one('raw').rows,alert:kEnd('sensor-alerts'),run:latestRun()?.state,runId:latestRun()?.id};
+  if(prev.in!=null){if(cur.in>prev.in)tok('in',Math.ceil((cur.in-prev.in)/5));if(cur.flush>prev.flush)tok('flush',3);if(cur.alert>prev.alert)tok('alert',cur.alert-prev.alert);
+    if(cur.run==='running'&&(prev.run!=='running'||Math.random()<.3))tok('elt');if(cur.run==='success'&&prev.run==='running'&&cur.runId===prev.runId)tok('rep')}
+  prev=cur;
+  $('#clock').innerHTML=`${new Date().toISOString().slice(11,19)}<small>UTC · live</small>`;
+  statusStrip();counters();live()}
+const h0=location.hash.slice(1);go(byId[h0]?h0:'sensors');
+poll();setInterval(poll,1500);
+}
+</script>
+</body>
+</html>

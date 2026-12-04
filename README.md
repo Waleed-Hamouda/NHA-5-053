@@ -108,6 +108,18 @@ bash scripts/streaming.sh start          # Windows: scripts\windows\start_stream
 cd airflow && astro dev start           # Airflow UI on http://localhost:8080
 ```
 
+### Live demo dashboard
+
+```bash
+SNOWFLAKE_PASSWORD='...' .venv/bin/python demo/snowflake_bootstrap.py   # once: setup.sql + key registration
+bash demo/start_demo.sh                                                   # everything + dashboard on port 8501
+```
+
+The dashboard (`demo/dashboard.py`, `demo/index.html`) reads every stage live: API health and access log, Kafka
+offsets and consumer-group lag, the alerts topic, Snowflake RAW/STG/DWH/ANALYTICS, and DAG runs and dbt test tasks
+from the Airflow REST API. Its buttons send real requests: invalid readings, a duplicate delivery, a one-reading
+spike and a DAG trigger.
+
 ### dbt without Airflow
 
 ```bash
