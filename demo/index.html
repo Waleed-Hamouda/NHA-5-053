@@ -102,6 +102,14 @@ h3{font-size:17px;margin:18px 0 8px}
 .bars.g i{background:var(--green)}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
 .err{border:1.5px solid var(--red);border-radius:8px;padding:8px 12px;font-size:14px;overflow-wrap:anywhere}
+.jr{list-style:none;margin:0;padding:0;border-left:4px solid var(--rule);margin-left:9px}
+.jr li{position:relative;padding:0 0 14px 26px}
+.jr li::before{content:"";position:absolute;left:-12px;top:3px;width:14px;height:14px;border-radius:50%;border:3px solid var(--c);background:var(--bg)}
+.jr li.done::before{background:var(--c)}
+.jr li.wait{color:var(--mute)}
+.jr b{font-size:16px}
+.jr .el{font-size:13px;color:var(--mute);margin-left:8px;font-variant-numeric:tabular-nums}
+.jr .d{font-size:14px;overflow-wrap:anywhere}
 .note{font-size:13px;color:var(--mute);max-width:1240px;margin:0 auto}
 @media(max-width:760px){.panel,.two{grid-template-columns:minmax(0,1fr)}.nav{display:none}}
 </style>
@@ -181,6 +189,9 @@ const STN=[
  {id:'warehouse',name:'Warehouse',line:'green',ln:'Batch ELT',code:'dbt/models/warehouse/*.sql, dbt/macros/generate_dimension.sql → IOT_DB.DWH',
   text:'A star schema. Four dimensions come from one macro: an incremental append where new values get the next surrogate key and existing keys never change; dim_date is a generated calendar. fact_sensor_reading merges on device and timestamp with a 1-day lookback and computes temp_change, temp_rate_per_min, the daily average and true_anomaly: out of range for at least 3 consecutive readings.',
   tryit:'The fact excerpt shows the latest incident row by row, with the surrogate device key.'},
+ {id:'journey',name:'Follow a reading',line:'amber',ln:'One reading, end to end',nomap:true,code:'demo/dashboard.py: each step is found in the real system',
+  text:'One out-of-range reading (12.4 °C) is sent through the real API and found again at every stage: its Kafka partition and offset, the alert it raises, the Telegram delivery, its row in Snowflake RAW, the Airflow run that transforms it, and its rows in staging, the fact table and the final table.',
+  tryit:'A single reading alerts in real time but is not a true anomaly: true_anomaly needs 3 consecutive out-of-range readings.'},
  {id:'analytics',name:'Analytics',line:'green',ln:'Batch ELT',code:'dbt/models/analytics/sensor_readings_final.sql, dbt/tests/, dbt/analyses/sensor_insights.sql',
   text:'sensor_readings_final in IOT_DB.ANALYTICS holds one flat, analysis-ready row per reading, merged incrementally. Singular tests prove there is one row per device and timestamp and that the row count equals the fact table. The figures below are queries from analyses/sensor_insights.sql.',
   tryit:'Compare real-time alerts with true anomaly incidents: a one-reading spike alerts at once but is never a true anomaly.'}];
@@ -198,7 +209,7 @@ function draw(){
   const lab=(x,yy,t,a='middle')=>`<text x="${x}" y="${yy}" text-anchor="${a}" font-size="13" style="fill:var(--mute)">${t}</text>`;
   h+=lab((P.detector[0]+P.telegram[0])/2,P.detector[1]-14,'topic sensor-alerts')+lab(P.raw[0]-16,(P.raw[1]+P.airflow[1])/2,'every 30 min','end')+
      lab((P.analytics[0]+P.corner[0])/2,P.analytics[1]-14,'anomaly_report')+lab((P.kafka[0]+P.consumer[0])/2,P.kafka[1]+26,'topic sensor-readings')+lab((P.sensors[0]+P.api[0])/2,P.sensors[1]+26,'HTTP POST');
-  for(const s of STN){const [x,yy]=P[s.id],below=POS[s.id][1]===3||s.id==='detector',ny=below?yy+34:yy-40,cy=below?yy+53:yy-21;
+  for(const s of STN){if(s.nomap)continue;const [x,yy]=P[s.id],below=POS[s.id][1]===3||s.id==='detector',ny=below?yy+34:yy-40,cy=below?yy+53:yy-21;
     h+=`<g class="st" data-st="${s.id}" tabindex="0" role="button" aria-label="${s.name}"><circle cx="${x}" cy="${yy}" r="30" fill="transparent"/>
       ${s.id===sel?`<circle cx="${x}" cy="${yy}" r="${s.x?24:21}" fill="none" stroke="var(--amber)" stroke-width="5"/>`:''}
       <circle class="ring" cx="${x}" cy="${yy}" r="${s.x?14:11}" fill="var(--bg)" stroke="${s.x?'var(--ink)':`var(--${s.line})`}" stroke-width="5"/>
@@ -210,7 +221,7 @@ svg.addEventListener('click',e=>{const g=e.target.closest('.st');if(g)go(g.datas
 svg.addEventListener('keydown',e=>{const g=e.target.closest('.st');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();go(g.dataset.st)}});
 
 const toks=[];
-const TOK={in:[['sensors','api','kafka'],'blue',900],flush:[['kafka','consumer','raw'],'blue',900],alert:[['kafka','detector','telegram'],'red',1200],elt:[['raw','airflow','staging','warehouse','analytics'],'green',2600],rep:[['analytics','corner','telegram'],'green',900]};
+const TOK={j_in:[['sensors','api','kafka'],'amber',1200],j_alert:[['kafka','detector','telegram'],'amber',1400],j_raw:[['kafka','consumer','raw'],'amber',1200],j_elt:[['raw','airflow','staging','warehouse','analytics'],'amber',2600],in:[['sensors','api','kafka'],'blue',900],flush:[['kafka','consumer','raw'],'blue',900],alert:[['kafka','detector','telegram'],'red',1200],elt:[['raw','airflow','staging','warehouse','analytics'],'green',2600],rep:[['analytics','corner','telegram'],'green',900]};
 function tok(k,n=1){if(reduce||document.hidden)return;const now=performance.now();for(let i=0;i<Math.min(n,6);i++){const [path,c,dur]=TOK[k];toks.push({path,c,dur,t0:now+i*1500/Math.min(n,6),big:k!=='in'})}if(toks.length>60)toks.splice(0,toks.length-60)}
 function drawTok(now){const g=document.getElementById('tok');if(g){let h='';
   for(let i=toks.length-1;i>=0;i--){const k=toks[i],f=(now-k.t0)/k.dur;if(f>=1){toks.splice(i,1);continue}if(f<0)continue;
@@ -252,6 +263,23 @@ function fmtAlert(a){const title=String(a.anomaly_type||'UNKNOWN').toLowerCase()
   const L=[`${a.anomaly_type==='RECOVERY'?'🟢':ICON[a.severity]||'⚪'} <b>${esc(title)}</b>`,`Device: <code>${esc(a.device_id)}</code> (${esc(a.client||'-')} / ${esc(a.site||'-')} / ${esc(a.room_type||'-')})`];
   L.push(a.anomaly_type==='SENSOR_SILENT'?`Silent for <b>${esc(a.value)}s</b> (threshold ${esc(a.threshold)}s)`:`Value: <b>${esc(a.value)}</b>   Threshold: ${esc(a.threshold)}`);
   L.push(`Time: <code>${esc(a.detected_at)}</code>`);return L.join('\n')}
+const JSTEPS=[['sent','Reading created','amber'],['api','Ingestion API','blue'],['kafka','Kafka topic sensor-readings','blue'],['alert','Anomaly detector → topic sensor-alerts','red'],['telegram','Telegram alerter','red'],
+ ['raw','Snowflake RAW','blue'],['dag','Airflow iot_elt_pipeline','green'],['stg','Staging: IOT_DB.STG','green'],['fact','Warehouse: fact_sensor_reading','green'],['final','Analytics: sensor_readings_final','green']];
+function dagFor(T){const ing=T.raw?.row?.ingested_at;if(!ing)return null;const t=Date.parse(ing.replace(' ','T')+'Z');
+  const c=(S.airflow?.runs||[]).filter(r=>r.start&&Date.parse(r.start)>t);return c[c.length-1]||null}
+function jdetail(k,T){const v=T[k];
+  if(k==='sent')return `<code>${esc(JSON.stringify(T.reading))}</code>`;
+  if(k==='api')return `HTTP <span class="${v.status===202?'ok':'bad'}">${v.status}</span> <code>${esc(JSON.stringify(v.body))}</code>`;
+  if(k==='kafka')return `Partition ${v.p}, offset ${fmt(v.o)}, key <code>${esc(T.device)}</code>`;
+  if(k==='alert')return `<span class="bad">${esc(v.anomaly_type)}</span> ${esc(v.severity)}: ${esc(v.message)} (partition ${v.p}, offset ${fmt(v.o)})`;
+  if(k==='telegram')return `Delivered to the group: telegram-alerter-group committed past offset ${fmt(T.alert.o)}`;
+  if(k==='raw')return `ID ${fmt(v.row.id)}, KAFKA_OFFSET ${fmt(v.row.kafka_offset)}, INGESTED_AT ${esc(v.row.ingested_at)}`;
+  if(k==='dag'){const r=v;return `${esc(r.id)}: <span class="${r.state==='success'?'ok':'warn'}">${esc(r.state)}</span>`}
+  if(k==='stg')return `READING_ID ${fmt(v.row.reading_id)}, READING_TIMESTAMP ${esc(v.row.reading_timestamp)} (TIMESTAMP_NTZ, UTC)`;
+  if(k==='fact')return `Keys: client ${v.row.client_id}, location ${v.row.location_id}, device ${v.row.device_key}, room ${v.row.room_id}, date ${v.row.date_id}; temp_change ${v.row.temp_change??'null'}; true_anomaly <b>${v.row.true_anomaly}</b>`;
+  if(k==='final')return `${esc(v.row.client)} / ${esc(v.row.site)} / ${esc(v.row.room_type)}, ${v.row.temperature} °C, true_anomaly <b>${v.row.true_anomaly}</b>: one reading out of range is an alert, not a true anomaly (needs 3 in a row).`;
+  return ''}
+function jstate(){const T=S.trace;if(!T)return null;const t={...T,sent:{at:T.sent_at}};const r=dagFor(T);if(r)t.dag={...r,at:r.start};return t}
 const BADS=[['unknown','Unknown device'],['humidity','Humidity 140 %'],['timestamp','Bad timestamp'],['missing','Missing temperature']];
 
 const V={
@@ -309,6 +337,12 @@ QUALIFY ROW_NUMBER() OVER (PARTITION BY DEVICE_ID, TS ORDER BY ID) = 1</div>
    <h3>fact_sensor_reading around the latest incident${w?' on '+esc(w.device):''}</h3>`+
    tbl(['Timestamp','DEVICE_ID key','Temp','Hum','Out of range','true_anomaly','temp_change','rate/min','daily_avg'],(w?.rows||[]).map(x=>tr([time(x.reading_timestamp),x.device_key,x.temperature,x.humidity,x.out_of_range?'<span class="bad">yes</span>':'no',x.true_anomaly?'<span class="bad">true</span>':'false',x.temp_change??'null',x.temp_rate_per_min??'null',x.daily_avg_temp],['t','n','n','n','','','n','n','n'],x.true_anomaly?'hot':'')))+
    `<p class="code">true_anomaly = out of range for at least 3 consecutive readings (dbt var min_consecutive). “Out of range” is computed in this query for explanation.</p>`+sfNote()}},
+ journey:{ctl:`<button class="sm pri" data-act="trace">Send a reading and follow it</button>`,
+  live:()=>{const T=jstate();if(!T)return '<p>Press the button to send one reading and follow it through the pipeline.</p>';const t0=Date.parse(T.sent_at);
+   const waitTxt={alert:'waiting for the detector…',telegram:'waiting for the alerter…',raw:'waiting for the next Snowflake batch…',dag:'waiting for the next DAG run (press Run DAG now)…',stg:'built by the DAG run…',fact:'built by the DAG run…',final:'built by the DAG run…'};
+   return `<ol class="jr">${JSTEPS.map(([k,n,c])=>{const v=T[k];const done=!!v&&(k!=='dag'||v.state==='success'||T.stg);
+     const el=v?.at?`+${((Date.parse(v.at)-t0)/1000).toFixed(1)} s`:'';
+     return `<li class="${done?'done':'wait'}" style="--c:var(--${c})"><b>${n}</b><span class="el">${el}</span><div class="d">${v?jdetail(k,T):(waitTxt[k]||'waiting…')}</div></li>`}).join('')}</ol>`}},
  analytics:{ctl:'',live:()=>{if(sf('final')==null)return '<p>The analytics table is built by the first DAG run.</p>'+sfNote();const f=one('final'),inc=sf('incidents')||[],dev=sf('per_device')||[],cli=sf('per_client')||[];
    const tests=(S.airflow?.tasks||[]).filter(t=>/\.test$|^dbt_elt\.assert_|source/.test(t.id));const mx=Math.max(.01,...dev.map(d=>d.pct));
    return figs([[fmt(f.rows),'rows in final table'],[fmt(f.anomalies),'true anomaly readings'],[inc.length+(inc.length===6?'+':''),'recent incidents'],[fmt(kEnd('sensor-alerts')),'real-time alerts']])+
@@ -353,6 +387,7 @@ async function poll(){
   const cur={in:kEnd('sensor-readings'),flush:one('raw').rows,alert:kEnd('sensor-alerts'),run:latestRun()?.state,runId:latestRun()?.id};
   if(prev.in!=null){if(cur.in>prev.in)tok('in',Math.ceil((cur.in-prev.in)/5));if(cur.flush>prev.flush)tok('flush',3);if(cur.alert>prev.alert)tok('alert',cur.alert-prev.alert);
     if(cur.run==='running'&&(prev.run!=='running'||Math.random()<.3))tok('elt');if(cur.run==='success'&&prev.run==='running'&&cur.runId===prev.runId)tok('rep')}
+  const J=jstate();if(J){const pj=prev.j||{};const fire=(k,t)=>{if(J[k]&&!pj[k])tok(t)};fire('kafka','j_in');fire('alert','j_alert');fire('raw','j_raw');if(J.dag&&J.dag.state==='running'&&!pj.dagRun)tok('j_elt');cur.j={kafka:!!J.kafka,alert:!!J.alert,raw:!!J.raw,dagRun:J.dag&&J.dag.state==='running'}}
   prev=cur;
   $('#clock').innerHTML=`${new Date().toISOString().slice(11,19)}<small>UTC · live</small>`;
   statusStrip();counters();live()}

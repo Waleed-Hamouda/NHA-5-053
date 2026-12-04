@@ -10,6 +10,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -24,6 +25,8 @@ from kafka import KafkaAdminClient, KafkaConsumer, TopicPartition
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
+sys.path.insert(0, str(ROOT / "streaming"))
+from simulator import DEVICES  # noqa: E402
 
 KAFKA = os.getenv("KAFKA_SERVERS", "localhost:19092")
 API = os.getenv("API_URL", "http://127.0.0.1:8001")
@@ -46,6 +49,19 @@ def put(key, value):
         state[key] = value
 
 
+def trace_update(step, value):
+    """Record a step of the followed reading's journey (first time only)."""
+    with lock:
+        tr = state.get("trace")
+        if tr and step not in tr:
+            tr[step] = value
+
+
+def trace_get():
+    with lock:
+        return dict(state["trace"]) if state.get("trace") else None
+
+
 def now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -62,7 +78,7 @@ def tail(path: Path, n: int) -> list[str]:
 
 # ---------------------------------------------------------------- Kafka
 def kafka_loop():
-    readings = collections.deque(maxlen=12)
+    readings = collections.deque(maxlen=40)
     alerts = collections.deque(maxlen=30)
     rate = collections.deque()
     consumer = admin = None
@@ -99,15 +115,25 @@ def kafka_loop():
                     groups[g] = [{"topic": tp.topic, "p": tp.partition, "committed": om.offset,
                                   "lag": max(0, ends.get(tp, om.offset) - om.offset)} for tp, om in sorted(offs.items())]
                 put("kafka", {"ok": True, "topics": topics, "groups": groups, "at": now_iso()})
+                tr = trace_get()
+                if tr and "alert" in tr and "telegram" not in tr:  # delivered once the alerter committed past it
+                    a = tr["alert"]
+                    if any(x["topic"] == "sensor-alerts" and x["p"] == a["p"] and x["committed"] > a["o"] for x in groups["telegram-alerter-group"]):
+                        trace_update("telegram", {"at": now_iso(), "group": "telegram-alerter-group"})
             batch = consumer.poll(timeout_ms=500)
             for tp, msgs in batch.items():
                 for m in msgs:
                     item = {"topic": tp.topic, "p": tp.partition, "o": m.offset, "key": m.key.decode() if m.key else None, "v": m.value}
+                    tr = trace_get()
                     if tp.topic == "sensor-readings":
                         readings.append(item)
                         rate.append(time.time())
+                        if tr and m.value.get("device_id") == tr["device"] and m.value.get("timestamp") == tr["ts"]:
+                            trace_update("kafka", {"p": tp.partition, "o": m.offset, "at": now_iso()})
                     else:
                         alerts.append(item)
+                        if tr and m.value.get("device_id") == tr["device"] and m.value.get("reading_timestamp") == tr["ts"]:
+                            trace_update("alert", {"p": tp.partition, "o": m.offset, "at": now_iso(), **m.value})
             while rate and rate[0] < time.time() - 10:
                 rate.popleft()
             put("messages", {"readings": list(readings), "alerts": list(alerts), "per_sec": round(len(rate) / 10, 1)})
@@ -205,10 +231,37 @@ def rows(cur, sql, params=None):
     return [{c: jsonable(v) for c, v in zip(cols, r)} for r in cur.fetchall()]
 
 
+TRACE_SQL = {
+    "raw": "SELECT ID, KAFKA_OFFSET, INGESTED_AT FROM IOT_DB.RAW.SENSOR_READINGS WHERE DEVICE_ID = %(d)s AND TS = %(ts)s",
+    "stg": """SELECT READING_ID, READING_TIMESTAMP, TEMPERATURE FROM IOT_DB.STG.STG_SENSOR_READINGS
+              WHERE DEVICE_ID = %(d)s AND READING_TIMESTAMP = TO_TIMESTAMP_NTZ(%(ts)s)""",
+    "fact": """SELECT f.READING_ID, f.DATE_ID, f.CLIENT_ID, f.LOCATION_ID, f.DEVICE_ID AS DEVICE_KEY, f.ROOM_ID,
+                      f.TEMPERATURE, f.TEMP_CHANGE, f.TRUE_ANOMALY
+               FROM IOT_DB.DWH.FACT_SENSOR_READING f JOIN IOT_DB.DWH.DIM_DEVICE d ON d.DEVICE_ID = f.DEVICE_ID
+               WHERE d.DEVICE = %(d)s AND f.READING_TIMESTAMP = TO_TIMESTAMP_NTZ(%(ts)s)""",
+    "final": """SELECT "TIMESTAMP", CLIENT, SITE, ROOM_TYPE, TEMPERATURE, HUMIDITY, TRUE_ANOMALY
+                FROM IOT_DB.ANALYTICS.SENSOR_READINGS_FINAL WHERE DEVICE_ID = %(d)s AND "TIMESTAMP" = TO_TIMESTAMP_NTZ(%(ts)s)""",
+}
+
+
+def trace_snowflake(cur):
+    tr = trace_get()
+    if not tr:
+        return
+    for step, sql in TRACE_SQL.items():
+        if step in tr:
+            continue
+        found = rows(cur, sql, {"d": tr["device"], "ts": tr["ts"]})
+        if not found:
+            break  # each layer is filled from the one before it
+        trace_update(step, {"at": now_iso(), "row": found[0]})
+
+
 def snowflake_loop():
     con = None
     while True:
-        wake.wait(SNOWFLAKE_EVERY)
+        tr = trace_get()
+        wake.wait(5 if tr and "final" not in tr else SNOWFLAKE_EVERY)
         wake.clear()
         if time.time() - last_view["t"] > IDLE_AFTER:
             continue  # nobody is watching: let the warehouse suspend
@@ -234,6 +287,7 @@ def snowflake_loop():
                 i = out["incidents"][0]
                 out["window"] = {"device": i["device_id"], "rows": rows(cur, WINDOW_SQL, {"dev": i["device_id"], "start": i["started_at"]})}
             put("snowflake", {"ok": True, "data": out, "missing": missing, "at": now_iso()})
+            trace_snowflake(cur)
         except Exception as e:
             put("snowflake", {"ok": False, "error": str(e)[:400], "at": now_iso()})
             try:
@@ -321,6 +375,19 @@ def reading(device="DEV001", **over):
     return base
 
 
+def pick_device() -> str:
+    """A device with no recent alert and an in-range latest reading, so the detector is not in cooldown for it."""
+    with lock:
+        msgs = state.get("messages") or {}
+    now = datetime.now(timezone.utc)
+    recent = {a["v"].get("device_id") for a in msgs.get("alerts", [])
+              if (now - datetime.fromisoformat(a["v"]["detected_at"])).total_seconds() < 330}
+    latest = {m["key"]: m["v"] for m in msgs.get("readings", [])}
+    ok = [d for d in sorted(DEVICES) if d not in recent and d in latest
+          and 2 <= latest[d]["temperature"] <= 8 and 40 <= latest[d]["humidity"] <= 80]
+    return ok[0] if ok else "DEV005"
+
+
 BAD = {
     "unknown": reading(device="DEV999"),
     "humidity": reading(device="DEV002", site="Maddi", humidity=140),
@@ -345,6 +412,17 @@ def action():
         if kind == "spike":  # one out-of-range reading: real-time alert, but not a true anomaly
             payload = reading(device="DEV005", client="Saudi", site="Alex", room_type="Butchery", temperature=12.4, humidity=62.0)
             r = requests.post(API + "/readings", json=payload, timeout=10)
+            return jsonify(sent=payload, status=r.status_code, response=r.json())
+        if kind == "trace":  # one out-of-range reading, followed through every layer
+            device = pick_device()
+            info = DEVICES[device]
+            payload = reading(device=device, client=info["client"], site=info["site"], room_type=info["room_type"],
+                              temperature=12.4, humidity=62.0)
+            put("trace", {"device": device, "ts": payload["timestamp"], "reading": payload, "sent_at": now_iso()})
+            r = requests.post(API + "/readings", json=payload, timeout=10)
+            trace_update("api", {"at": now_iso(), "status": r.status_code, "body": r.json()})
+            last_view["t"] = time.time()
+            wake.set()
             return jsonify(sent=payload, status=r.status_code, response=r.json())
         if kind == "trigger":
             af.call("PATCH", f"/dags/{DAG_ID}", json={"is_paused": False})
