@@ -261,7 +261,7 @@ const V={
    ${spark(h)}<div class="meta">${!l?'':al?'<span class="bad">Out of range</span>':'<span class="ok">Normal</span>'}</div></div>`}).join('')}</div>
    <h3>Generator log</h3><div class="log">${esc((S.system?.logs?.generator||[]).join('\n'))||'no output yet'}</div>`},
  api:{ctl:BADS.map(([k,l])=>`<button class="sm" data-act="bad" data-case="${k}">Send: ${l}</button>`).join(''),
-  live:()=>{const s=S.system||{};return figs([[s.health?.api==='ok'?'up':'down','API /health'],[s.health?.kafka?'connected':'no','Kafka producer'],[fmt(s.api_codes?.['202']||0),'202 in the recent log'],[fmt(s.api_codes?.['400']||0),'400 in the recent log']])+
+  live:()=>{const s=S.system||{};return figs([[s.health?.api==='ok'?'up':'down','API /health'],[(S.messages?.per_sec??0)+'/s','readings reaching Kafka'],[fmt(s.api_codes?.['202']||0),'202 in the recent log'],[fmt(s.api_codes?.['400']||0),'400 in the recent log']])+
    `<h3>Latest requests (API access log)</h3>`+tbl(['Time','Request','Status'],(s.api_requests||[]).slice().reverse().map(a=>tr([esc(a.t.split(' ').pop()),`${esc(a.m)} ${esc(a.path)}`,`<span class="${a.code<300?'ok':'bad'}">${esc(a.code)}</span>`],['t'])))}},
  kafka:{ctl:`<button class="sm" data-act="duplicate">Send the same reading twice</button>`,
   live:()=>{if(!S.kafka?.ok)return err('Kafka',S.kafka?.error);const ends=Object.fromEntries((S.kafka.topics['sensor-readings']?.partitions||[]).map(p=>[p.p,p.end]));
