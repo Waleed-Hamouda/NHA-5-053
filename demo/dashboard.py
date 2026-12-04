@@ -152,7 +152,7 @@ def kafka_loop():
 
 # ---------------------------------------------------------------- processes, API, logs
 SERVICES = ("ingestion_api", "sensor_generator", "snowflake_consumer", "anomaly_detector", "telegram_alerter")
-ANSI = re.compile(r"\[[0-9;]*m")
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 ACCESS = re.compile(r'\[(?P<t>[^\]]+)\] "(?P<m>GET|POST) (?P<path>\S+) [^"]*" (?P<code>\d{3})')
 
 
