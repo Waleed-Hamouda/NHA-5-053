@@ -343,7 +343,8 @@ QUALIFY ROW_NUMBER() OVER (PARTITION BY DEVICE_ID, TS ORDER BY ID) = 1</div>
   live:()=>{const T=jstate();if(!T)return '<p>Press the button to send one reading and follow it through the pipeline.</p>';const t0=Date.parse(T.sent_at);
    const waitTxt={alert:'waiting for the detector…',telegram:'waiting for the alerter…',raw:'waiting for the next Snowflake batch…',dag:'waiting for the next DAG run (press Run DAG now)…',stg:'a view over RAW: visible as soon as the row is in RAW…',fact:'built by the DAG run…',final:'built by the DAG run…'};
    return `<ol class="jr">${JSTEPS.map(([k,n,c])=>{const v=T[k];const done=!!v&&(k!=='dag'||v.state==='success'||T.fact);
-     const el=v?.at?`+${((Date.parse(v.at)-t0)/1000).toFixed(1)} s`:'';
+     let el=v?.at?`+${((Date.parse(v.at)-t0)/1000).toFixed(1)} s`:'';
+     if(k==='stg'&&v&&(!T.dag||Date.parse(v.at)<Date.parse(T.dag.at)))el+=' · a view, so visible before the run';
      return `<li class="${done?'done':'wait'}" style="--c:var(--${c})"><b>${n}</b><span class="el">${el}</span><div class="d">${v?jdetail(k,T):(waitTxt[k]||'waiting…')}</div></li>`}).join('')}</ol>`}},
  analytics:{ctl:'',live:()=>{if(sf('final')==null)return '<p>The analytics table is built by the first DAG run.</p>'+sfNote();const f=one('final'),inc=sf('incidents')||[],dev=sf('per_device')||[],cli=sf('per_client')||[];
    const tests=(S.airflow?.tasks||[]).filter(t=>/\.test$|^dbt_elt\.assert_|source/.test(t.id));const mx=Math.max(.01,...dev.map(d=>d.pct));
